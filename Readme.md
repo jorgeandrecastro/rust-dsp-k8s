@@ -45,3 +45,53 @@ dsp_current_signal_value : La valeur instantanée de l'onde (Gauge).
 dsp_samples_total : Le volume total de données traitées (Counter).
 
 Note de fin de projet : Ce pipeline démontre une maîtrise complète du cycle de vie DevOps, allant du développement bas niveau (Rust) à l'infrastructure as code (Kubernetes).
+
+# ==============================================================================
+# RUST DSP K8S - CHEAT SHEET DES COMMANDES
+# ==============================================================================
+
+# 🛠️ 1. PRÉPARATION & DÉPLOIEMENT
+# ------------------------------------------------------------------------------
+# Build de l'image Docker (à faire dans le dossier du projet)
+docker build -t rust-dsp-k8s:latest .
+
+# Chargement de l'image dans le cluster Kind
+kind load docker-image rust-dsp-k8s:latest
+
+# Déploiement de toute l'infrastructure (App, Service, Monitor, HPA)
+kubectl apply -f k8s-deploy.yaml
+
+# 📈 2. CONFIGURATION DU MONITORING (Une seule fois)
+# ------------------------------------------------------------------------------
+# Installation du Metrics Server (nécessaire pour l'HPA)
+kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+
+# Patch de sécurité pour autoriser le Metrics Server sur Kind
+kubectl patch deployment metrics-server -n kube-system --type='json' -p='[{"op": "add", "path": "/spec/template/spec/containers/0/args/-", "value": "--kubelet-insecure-tls"}]'
+
+# 🌐 3. ACCÈS AUX INTERFACES (Tunnels)
+# ------------------------------------------------------------------------------
+# Accès à l'API Metrics du DSP (Port 8080 local -> 80 Service)
+kubectl port-forward svc/dsp-service 8080:80
+
+# Accès à Grafana (Port 3000 local)
+kubectl port-forward -n monitoring svc/monitor-grafana 3000:80
+
+# Récupérer le mot de passe Admin de Grafana
+kubectl get secret -n monitoring monitor-grafana -o jsonpath="{.data.admin-password}" | base64 --decode ; echo
+
+# 🔍 4. SURVEILLANCE & TESTS
+# ------------------------------------------------------------------------------
+# Voir l'état de l'Auto-scaling en temps réel
+kubectl get hpa dsp-hpa -w
+
+# Simuler une charge CPU (Stress Test) pour déclencher le scaling
+while true; do curl -s http://localhost:8080/metrics > /dev/null; done
+
+# Lister les pods pour voir les nouveaux réplicas créés
+kubectl get pods -l app=dsp-worker
+
+# 🧹 5. NETTOYAGE
+# ------------------------------------------------------------------------------
+# Supprimer l'application sans toucher au monitoring
+kubectl delete -f k8s-deploy.yaml
