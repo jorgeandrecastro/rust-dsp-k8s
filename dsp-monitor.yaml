@@ -1,0 +1,13 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: dsp-servicemonitor
+  namespace: monitoring
+  labels:
+    release: monitor # Doit correspondre au nom de l'install helm
+spec:
+  selector:
+    matchLabels:
+      app: dsp-worker # Doit correspondre au label de ton Service Rust
+  endpoints:
+  - port: web # On va nommer le port dans le service ci-dessous
